@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App Name -->
+    <string name="app_name">AI-Savdo Agent</string>
+    <string name="subtitle">Qurilish do\'kon yordamchisi</string>
+
+    <!-- Main Screen -->
+    <string name="btn_scan">📷\nSKANER</string>
+    <string name="btn_speak">🎤\nGAPIRING</string>
+    <string name="btn_dashboard">📊 HISOBOT</string>
+    <string name="btn_stop">⏹️ TO\'XTATISH</string>
+
+    <!-- Scan Screen -->
+    <string name="scan_title">📷 Skaner</string>
+    <string name="scan_hint">📷 Kamerani asboblarga qarating…</string>
+
+    <!-- Dashboard Screen -->
+    <string name="dashboard_title">📊 Hisobot</string>
+    <string name="today_profit">Bugungi daromad</string>
+    <string name="daily_profit_chart">Kunlik daromad (oxirgi 7 kun)</string>
+    <string name="top_sold_items">Ko\'p sotilgan mahsulotlar</string>
+
+    <!-- General -->
+    <string name="back">Orqaga</string>
+    <string name="loading">Yuklanmoqda…</string>
+    <string name="no_data">Ma\'lumot yo\'q</string>
+
+    <!-- Voice Status Messages -->
+    <string name="listening">🎤 Gapiring…</string>
+    <string name="processing">Qayta ishlanmoqda…</string>
+    <string name="voice_hint">Namuna: \"5 ta bolta sotildi\"</string>
+
+    <!-- Permissions -->
+    <string name="permission_camera_needed">Kamera ruxsati kerak</string>
+    <string name="permission_audio_needed">Mikrofon ruxsati kerak</string>
+</resources>

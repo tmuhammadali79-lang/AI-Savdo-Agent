@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Savdo Agent — Qurilish do'kon yordamchisi</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- ═══════════ MAIN SCREEN ═══════════ -->
+    <div id="mainScreen" class="screen active">
+        <div class="main-header">
+            <button class="settings-gear" onclick="openSettings()" title="Sozlamalar">⚙️</button>
+            <div class="logo-icon">👁️</div>
+            <h1 class="app-title">AI-Savdo Agent</h1>
+            <p class="app-subtitle" data-i18n="subtitle">Qurilish do'kon yordamchisi</p>
+        </div>
+
+        <div class="main-buttons">
+            <button id="btnScan" class="action-btn scan-btn" onclick="openScreen('scanScreen')">
+                <span class="btn-icon">📷</span>
+                <span class="btn-label" data-i18n="scanner">SKANER</span>
+            </button>
+            <button id="btnSpeak" class="action-btn speak-btn" onclick="toggleVoice()">
+                <span class="btn-icon">🎤</span>
+                <span class="btn-label" data-i18n="speak">GAPIRING</span>
+            </button>
+        </div>
+
+        <div id="listeningStatus" class="listening-status hidden">
+            <div class="pulse-ring"></div>
+            <span id="listeningText" data-i18n="listening">🎤 Gapiring...</span>
+        </div>
+
+        <!-- Result Card -->
+        <div id="resultCard" class="result-card hidden">
+            <p id="resultText"></p>
+        </div>
+
+        <!-- Text Input Fallback -->
+        <div class="text-input-section">
+            <div class="input-group">
+                <input type="text" id="textInput" class="text-input" 
+                       placeholder='Masalan: 5 ta bolta sotildi'
+                       data-i18n-placeholder="inputPlaceholder"
+                       onkeydown="if(event.key==='Enter') processTextInput()">
+                <button class="input-btn" onclick="processTextInput()">✅</button>
+            </div>
+            <p class="input-hint" data-i18n="inputHint">Yoki qo'lda yozing: "5 ta bolta sotildi", "10 ta kalit keldi"</p>
+        </div>
+
+        <!-- Bottom Buttons -->
+        <div class="bottom-actions">
+            <button class="secondary-btn" onclick="openScreen('dashboardScreen')">📊 <span data-i18n="report">HISOBOT</span></button>
+            <button class="secondary-btn" onclick="openScreen('inventoryScreen')">📦 <span data-i18n="warehouse">OMBOR</span></button>
+            <button class="secondary-btn faktura-btn" onclick="openScreen('invoiceScreen')">📄 <span data-i18n="invoice">FAKTURA</span></button>
+        </div>
+    </div>
+
+    <!-- ═══════════ SCAN SCREEN ═══════════ -->
+    <div id="scanScreen" class="screen">
+        <div class="screen-header">
+            <button class="back-btn" onclick="openScreen('mainScreen')">✕</button>
+            <h2>📷 AI Skaner</h2>
+            <div id="detectionBadge" class="detection-badge hidden">0</div>
+        </div>
+        <div id="modelLoading" class="model-loading">
+            <div class="loading-spinner"></div>
+            <p>AI model yuklanmoqda...</p>
+            <p class="loading-sub">Birinchi marta biroz vaqt oladi</p>
+        </div>
+        <div class="camera-container">
+            <video id="cameraFeed" autoplay playsinline></video>
+            <canvas id="detectionCanvas"></canvas>
+        </div>
+        <div class="scan-bottom">
+            <p id="scanHint" class="scan-hint">🧠 AI model yuklanmoqda...</p>
+            <div id="detectedProducts" class="detected-products"></div>
+        </div>
+    </div>
+
+    <!-- ═══════════ DASHBOARD SCREEN ═══════════ -->
+    <div id="dashboardScreen" class="screen">
+        <div class="screen-header">
+            <button class="back-btn" onclick="openScreen('mainScreen')">✕</button>
+            <h2>📊 Hisobot</h2>
+            <div style="width:40px"></div>
+        </div>
+        <div class="dashboard-content">
+            <!-- Summary Cards Row -->
+            <div class="summary-row">
+                <div class="profit-card kirim-card">
+                    <span class="profit-label">📥 Kirim (sotilgan)</span>
+                    <span id="todayChiqim" class="profit-value">0 so'm</span>
+                </div>
+                <div class="profit-card chiqim-card">
+                    <span class="profit-label">📤 Chiqim (olingan)</span>
+                    <span id="todayKirim" class="profit-value">0 so'm</span>
+                </div>
+            </div>
+
+            <!-- Net Profit -->
+            <div class="profit-card">
+                <span class="profit-label">💰 Sof foyda (bugun)</span>
+                <span id="todayProfit" class="profit-value">0 so'm</span>
+            </div>
+
+            <!-- Tab Navigation -->
+            <div class="report-tabs">
+                <button class="report-tab active" onclick="switchReportTab('charts')">📈 Grafiklar</button>
+                <button class="report-tab" onclick="switchReportTab('chiqim')">📥 Sotilganlar</button>
+                <button class="report-tab" onclick="switchReportTab('kirim')">📤 Olinganlar</button>
+                <button class="report-tab" onclick="switchReportTab('all')">📋 Hammasi</button>
+            </div>
+
+            <!-- Charts Tab -->
+            <div id="tabCharts" class="report-tab-content active">
+                <div class="chart-card">
+                    <h3>Kunlik daromad (oxirgi 7 kun)</h3>
+                    <canvas id="profitChart"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h3>Ko'p sotilgan mahsulotlar</h3>
+                    <canvas id="topItemsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Chiqim (Sales/Sold) Tab -->
+            <div id="tabChiqim" class="report-tab-content">
+                <div class="chart-card">
+                    <h3>📥 Sotilgan tovarlar</h3>
+                    <div id="soldItemsTable" class="report-table"></div>
+                    <div class="report-total">
+                        <span>Jami sotilgan:</span>
+                        <span id="totalSoldAmount" class="report-total-value">0 so'm</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kirim (Restock/Purchased) Tab -->
+            <div id="tabKirim" class="report-tab-content">
+                <div class="chart-card">
+                    <h3>📤 Olingan (kirim) tovarlar</h3>
+                    <div id="restockedItemsTable" class="report-table"></div>
+                    <div class="report-total">
+                        <span>Jami olingan:</span>
+                        <span id="totalRestockedAmount" class="report-total-value">0 so'm</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- All Transactions Tab -->
+            <div id="tabAll" class="report-tab-content">
+                <div class="chart-card">
+                    <h3>📋 Barcha amallar</h3>
+                    <div id="recentTransactions" class="transactions-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ INVENTORY SCREEN ═══════════ -->
+    <div id="inventoryScreen" class="screen">
+        <div class="screen-header">
+            <button class="back-btn" onclick="openScreen('mainScreen')">✕</button>
+            <h2>📦 Ombor</h2>
+            <button class="add-btn" onclick="openProductModal()">➕</button>
+        </div>
+        <div class="inventory-content">
+            <div id="inventoryList" class="inventory-list"></div>
+        </div>
+    </div>
+
+    <!-- ═══════════ ADD/EDIT PRODUCT MODAL ═══════════ -->
+    <div id="productModal" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="modalTitle">➕ Yangi mahsulot</h3>
+                <button class="back-btn" onclick="closeProductModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editProductId">
+                <div class="form-group">
+                    <label>Nomi (o'zbekcha) *</label>
+                    <input type="text" id="prodNameUz" class="form-input" placeholder="Masalan: bolg'a">
+                </div>
+                <div class="form-group">
+                    <label>Nomi (inglizcha)</label>
+                    <input type="text" id="prodNameEn" class="form-input" placeholder="Masalan: Hammer">
+                </div>
+                <div class="form-group">
+                    <label>Kategoriya</label>
+                    <select id="prodCategory" class="form-input">
+                        <option value="Qo'l asboblari">🔧 Qo'l asboblari</option>
+                        <option value="Elektr asboblari">⚡ Elektr asboblari</option>
+                        <option value="Mahkamlagichlar">📌 Mahkamlagichlar</option>
+                        <option value="Qurilish materiallari">🧱 Qurilish materiallari</option>
+                        <option value="Boshqa">📦 Boshqa</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Narxi (so'm) *</label>
+                        <input type="number" id="prodPrice" class="form-input" placeholder="45000" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Soni *</label>
+                        <input type="number" id="prodStock" class="form-input" placeholder="25" min="0">
+                    </div>
+                    <div class="form-group form-group-unit">
+                        <label>Birlik</label>
+                        <select id="prodUnit" class="form-input unit-select">
+                            <option value="ta">ta</option>
+                            <option value="kg">kg</option>
+                            <option value="tonna">tonna</option>
+                            <option value="litr">litr</option>
+                            <option value="metr">metr</option>
+                            <option value="dona">dona</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Kam zaxira chegarasi</label>
+                    <input type="number" id="prodLowStock" class="form-input" placeholder="5" min="0">
+                </div>
+                <div class="form-group">
+                    <label>Alternativ nomlar (vergul bilan)</label>
+                    <input type="text" id="prodAliases" class="form-input" placeholder="bolta, bolga, molotok">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="modal-cancel" onclick="closeProductModal()">❌ Bekor</button>
+                <button class="modal-save" onclick="saveProduct()">✅ Saqlash</button>
+            </div>
+        </div>
+    </div>
+    <!-- ═══════════ CONFIRM DELETE MODAL ═══════════ -->
+    <div id="confirmModal" class="modal-overlay hidden">
+        <div class="modal" style="max-width:360px;">
+            <div class="modal-header">
+                <h3>⚠️ O'chirish</h3>
+                <button class="back-btn" onclick="cancelDelete()">✕</button>
+            </div>
+            <div class="modal-body" style="text-align:center;padding:20px 16px;">
+                <p id="confirmMessage" style="font-size:16px;margin-bottom:20px;">Bu mahsulotni o'chirishni xohlaysizmi?</p>
+            </div>
+            <div class="modal-footer">
+                <button class="modal-btn cancel" onclick="cancelDelete()">❌ Bekor</button>
+                <button class="modal-btn save" style="background:var(--accent-red);" onclick="confirmDeleteAction()">🗑️ O'chirish</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ INVOICE (FAKTURA) SCREEN ═══════════ -->
+    <div id="invoiceScreen" class="screen">
+        <div class="screen-header">
+            <button class="back-btn" onclick="openScreen('mainScreen')">✕</button>
+            <h2>📄 Faktura</h2>
+            <button class="add-btn" onclick="openMxikModal()" title="MXIK qo'shish">➕</button>
+        </div>
+        <div class="invoice-content">
+            <!-- Scan Buttons -->
+            <div class="scan-faktura-section">
+                <div class="scan-faktura-buttons">
+                    <button class="scan-faktura-btn camera-scan-btn" onclick="startCameraScan()">
+                        <span class="scan-faktura-icon">📷</span>
+                        <div class="scan-faktura-text">
+                            <div class="scan-faktura-title">Kamera</div>
+                            <div class="scan-faktura-sub">Jonli skanerlash</div>
+                        </div>
+                    </button>
+                    <button class="scan-faktura-btn gallery-scan-btn" onclick="startGalleryScan()">
+                        <span class="scan-faktura-icon">🖼️</span>
+                        <div class="scan-faktura-text">
+                            <div class="scan-faktura-title">Galereya</div>
+                            <div class="scan-faktura-sub">Rasmdan tanlash</div>
+                        </div>
+                    </button>
+                </div>
+                <input type="file" id="fakturaFileInput" accept="image/*"
+                       style="display:none;" onchange="onFakturaFileSelected(event)">
+            </div>
+
+            <!-- Camera Preview Modal -->
+            <div id="cameraPreviewModal" class="camera-preview-overlay hidden">
+                <div class="camera-preview-header">
+                    <button class="back-btn" onclick="closeCameraPreview()">✕</button>
+                    <h3>📷 Fakturani skanerlang</h3>
+                    <div style="width:40px"></div>
+                </div>
+                <div class="camera-preview-container">
+                    <video id="fakturaVideo" autoplay playsinline></video>
+                    <canvas id="fakturaCanvas" style="display:none;"></canvas>
+                    <div class="camera-guide-frame">
+                        <div class="guide-corner tl"></div>
+                        <div class="guide-corner tr"></div>
+                        <div class="guide-corner bl"></div>
+                        <div class="guide-corner br"></div>
+                    </div>
+                    <div id="cameraFlash" class="camera-flash hidden"></div>
+                </div>
+                <div class="camera-preview-bottom">
+                    <p class="camera-hint">📄 Fakturani ramkaga joylashtiring</p>
+                    <button class="camera-capture-btn" onclick="captureAndScan()">
+                        <div class="capture-ring">
+                            <div class="capture-dot"></div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scanning Progress -->
+            <div id="scanProgress" class="scan-progress hidden">
+                <div class="scan-progress-inner">
+                    <div class="loading-spinner"></div>
+                    <p id="scanProgressText">📸 Rasm qayta ishlanmoqda...</p>
+                    <div class="scan-progress-bar">
+                        <div id="scanProgressFill" class="scan-progress-fill"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Scan Results -->
+            <div id="scanResults" class="scan-results hidden">
+                <div class="scan-results-header">
+                    <h3>📋 Topilgan mahsulotlar</h3>
+                    <button class="back-btn" onclick="closeScanResults()" style="width:32px;height:32px;font-size:14px;">✕</button>
+                </div>
+                <div id="scanResultsList" class="scan-results-list"></div>
+                <div class="scan-results-actions">
+                    <button class="modal-cancel" onclick="closeScanResults()">❌ Bekor</button>
+                    <button class="modal-save" onclick="confirmScanResults()">✅ Hammasi kirim</button>
+                </div>
+            </div>
+
+            <!-- Type Toggle -->
+            <div class="inv-type-toggle">
+                <button class="inv-type-btn active" data-type="IN" onclick="setInvoiceType('IN')">
+                    <span>📥</span> Kirim
+                </button>
+                <button class="inv-type-btn" data-type="OUT" onclick="setInvoiceType('OUT')">
+                    <span>📤</span> Chiqim
+                </button>
+            </div>
+            <input type="hidden" id="invType" value="IN">
+
+            <!-- Invoice Form -->
+            <div class="invoice-form">
+                <!-- MXIK Code with autocomplete -->
+                <div class="form-group mxik-search-group">
+                    <label>MXIK kod 🔍</label>
+                    <input type="text" id="invMxikCode" class="form-input"
+                           placeholder="Kod yoki nom kiriting..."
+                           oninput="onMxikSearch(this.value)"
+                           onfocus="onMxikSearch(this.value)"
+                           onblur="hideMxikDropdown()">
+                    <div id="mxikDropdown" class="mxik-dropdown hidden"></div>
+                    <div id="mxikMatchInfo" class="mxik-match-info hidden"></div>
+                </div>
+
+                <div class="form-group">
+                    <label>Mahsulot nomi</label>
+                    <input type="text" id="invProductName" class="form-input" placeholder="Masalan: Sement M-400">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Miqdor *</label>
+                        <input type="number" id="invQuantity" class="form-input" placeholder="100" min="0" step="any">
+                    </div>
+                    <div class="form-group form-group-unit">
+                        <label>Birlik</label>
+                        <select id="invUnit" class="form-input unit-select">
+                            <option value="ta">ta</option>
+                            <option value="kg">kg</option>
+                            <option value="tonna">tonna</option>
+                            <option value="litr">litr</option>
+                            <option value="metr">metr</option>
+                            <option value="dona">dona</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Narx (so'm) *</label>
+                    <input type="number" id="invPrice" class="form-input" placeholder="65000" min="0">
+                </div>
+
+                <div class="form-group">
+                    <label>Kontragent (yetkazib beruvchi / xaridor)</label>
+                    <input type="text" id="invKontragent" class="form-input" placeholder="Masalan: Toshkent Sement zavodi">
+                </div>
+
+                <div class="form-group">
+                    <label>Izoh</label>
+                    <input type="text" id="invNote" class="form-input" placeholder="Qo'shimcha ma'lumot">
+                </div>
+
+                <button class="invoice-submit-btn" onclick="submitInvoice()">
+                    ✅ Fakturani qayta ishlash
+                </button>
+            </div>
+
+            <!-- Result -->
+            <div id="invoiceResultCard" class="result-card hidden">
+                <p id="invoiceResultText"></p>
+            </div>
+
+            <!-- Invoice History -->
+            <div class="invoice-history">
+                <h3 style="margin-bottom:12px;">📋 Fakturalar tarixi</h3>
+                <div id="invoiceList"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ MXIK MANAGEMENT MODAL ═══════════ -->
+    <div id="mxikModal" class="modal-overlay hidden">
+        <div class="modal" style="max-width:500px;">
+            <div class="modal-header">
+                <h3>📋 MXIK Kodlar Bazasi</h3>
+                <button class="back-btn" onclick="closeMxikModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <!-- Add new MXIK -->
+                <div class="mxik-add-section">
+                    <h4 style="margin-bottom:10px;color:var(--accent-green);">➕ Yangi MXIK kod</h4>
+                    <div class="form-group">
+                        <input type="text" id="newMxikCode" class="form-input" placeholder="MXIK kod (raqamlar)">
+                    </div>
+                    <div class="form-group">
+                        <input type="text" id="newMxikName" class="form-input" placeholder="Mahsulot nomi">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <select id="newMxikUnit" class="form-input">
+                                <option value="ta">ta</option>
+                                <option value="kg">kg</option>
+                                <option value="tonna">tonna</option>
+                                <option value="litr">litr</option>
+                                <option value="metr">metr</option>
+                                <option value="dona">dona</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <input type="number" id="newMxikPrice" class="form-input" placeholder="Narx (so'm)" min="0">
+                        </div>
+                    </div>
+                    <button class="modal-save" style="width:100%;" onclick="addNewMxikCode()">➕ Qo'shish</button>
+                </div>
+
+                <!-- MXIK list -->
+                <h4 style="margin:16px 0 10px;color:var(--text-secondary);">Mavjud kodlar</h4>
+                <div id="mxikListContent" class="mxik-list-content"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ SETTINGS MODAL ═══════════ -->
+    <div id="settingsModal" class="modal-overlay hidden">
+        <div class="modal settings-modal">
+            <div class="modal-header">
+                <h3>⚙️ <span data-i18n="settings">Sozlamalar</span></h3>
+                <button class="back-btn" onclick="closeSettings()">✕</button>
+            </div>
+            <div class="modal-body">
+                <!-- Language Toggle -->
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-icon">🌐</span>
+                        <div>
+                            <div class="setting-label" data-i18n="language">Til</div>
+                            <div class="setting-desc" data-i18n="langDesc">Interfeys tilini o'zgartiring</div>
+                        </div>
+                    </div>
+                    <div class="lang-toggle">
+                        <button class="lang-btn active" data-lang="uz" onclick="setLanguage('uz')">🇺🇿 UZ</button>
+                        <button class="lang-btn" data-lang="ru" onclick="setLanguage('ru')">🇷🇺 RU</button>
+                    </div>
+                </div>
+
+                <!-- Theme Toggle -->
+                <div class="setting-item">
+                    <div class="setting-info">
+                        <span class="setting-icon">🎨</span>
+                        <div>
+                            <div class="setting-label" data-i18n="theme">Mavzu</div>
+                            <div class="setting-desc" data-i18n="themeDesc">Qorong'u yoki yorug' rejim</div>
+                        </div>
+                    </div>
+                    <div class="theme-toggle">
+                        <button class="theme-btn active" data-theme="dark" onclick="setTheme('dark')">
+                            🌙 <span data-i18n="dark">Qorong'u</span>
+                        </button>
+                        <button class="theme-btn" data-theme="light" onclick="setTheme('light')">
+                            ☀️ <span data-i18n="light">Yorug'</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
